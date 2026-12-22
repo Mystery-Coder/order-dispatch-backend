@@ -85,6 +85,10 @@ func run(ctx context.Context, args []string) error {
 	if len(args) > 0 {
 		return a.provision(ctx, args)
 	}
+	if len(a.webhookKey) == 0 {
+		return errors.New("PAYMENT_WEBHOOK_SECRET is required")
+	}
+
 	server := &http.Server{Addr: ":" + env("PORT", "8080"), Handler: a.routes(), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, IdleTimeout: 75 * time.Second, BaseContext: func(_ net.Listener) context.Context { return ctx }}
 	done := make(chan error, 1)
