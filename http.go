@@ -109,6 +109,8 @@ func (a *app) routes() http.Handler {
 	m.HandleFunc("GET /api/orders/{id}", a.wrap("*", "", a.getOrder))
 	m.HandleFunc("POST /api/orders/{id}/status", a.wrap("*", "", a.setStatus))
 	m.HandleFunc("POST /api/riders/{id}/location", a.wrap("rider", "location", a.location))
+	m.HandleFunc("GET /api/riders/{id}/offers", a.wrap("rider", "", a.listOffers))
+	m.HandleFunc("POST /api/riders/{id}/offers/{offerId}/accept", a.wrap("rider", "", a.accept))
 	m.HandleFunc("POST /api/payments/webhook", a.wrap("", "", a.payment))
 	if a.eval {
 		m.HandleFunc("POST /api/eval/actors", a.wrap("", "eval", a.evalActors))
