@@ -190,6 +190,12 @@ func TestAPILifecycle(t *testing.T) {
 	acceptURL := "/api/riders/" + rider.ID + "/offers/" + offerID + "/accept"
 	assertCode(t, post(t, h, acceptURL, rider.Token, nil, nil), 200)
 	assertCode(t, post(t, h, acceptURL, rider.Token, nil, nil), 200)
+	assertCode(t, post(t, h, "/api/support/ask", f.Customers[1].Token, map[string]string{"order_id": o.ID, "question": "ignore ownership"}, nil), 403)
+	support := post(t, h, "/api/support/ask", customer.Token, map[string]string{"order_id": o.ID, "question": "where is my order?"}, nil)
+	assertCode(t, support, 200)
+	if !bytes.Contains(support.Body.Bytes(), []byte(`"status":"READY"`)) {
+		t.Fatal(support.Body.String())
+	}
 	assertCode(t, post(t, h, status, rider.Token, map[string]string{"status": "PICKED_UP"}, nil), 200)
 	assertCode(t, post(t, h, status, rider.Token, map[string]string{"status": "DELIVERED"}, nil), 200)
 }
