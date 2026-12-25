@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4eddd">
+  <title>Tomato Live — Dispatch desk</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="demo.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a href="./" class="wordmark"><span class="tomato" aria-hidden="true"></span> TOMATO <strong>LIVE</strong></a>
+    <span>FIELD DEMO <b> / </b> BLR</span>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">▲ &nbsp; DISPATCH DESK / 01</p>
+        <h1 id="title">From kitchen<br>to <em>curb.</em></h1>
+        <p>Send a paid order through a real dispatch queue. Switch hats along the way and watch its ETA change as the rider moves.</p>
+      </div>
+      <form id="connect">
+        <label for="api">GO API ADDRESS</label>
+        <input id="api" type="url" required placeholder="https://your-api.up.railway.app">
+        <button type="submit" id="start">Start a demo order <span aria-hidden="true">↗</span></button>
+        <p id="notice" role="status">Use a backend with demo mode enabled.</p>
+      </form>
+    </section>
+    <div class="desk">
+      <section class="route" aria-labelledby="route-title">
+        <div class="panel-head"><h2 id="route-title">LIVE ROUTE</h2><span id="stream">○ OFFLINE</span></div>
+        <svg id="map" viewBox="0 0 640 360" role="img" aria-label="Schematic map of restaurant, rider and customer in Bengaluru">
+          <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d7d4a9" stroke-width="1"/></pattern></defs>
+          <rect width="640" height="360" fill="#e8e5be"/><rect width="640" height="360" fill="url(#grid)"/>
+          <path d="M-20 300L170 278L270 217L380 210L535 137L660 122M39 380L150 242L200 131L291 -10M-10 53L158 86L255 103L345 132L640 66M440 -20L435 101L517 233L548 370" stroke="#f9f3d9" stroke-width="17" fill="none"/>
+          <path d="M96 272L314 188L540 88" stroke="#a54e34" stroke-width="2" stroke-dasharray="5 7" fill="none"/>
+          <g class="map-tag"><circle cx="314" cy="188" r="8"/><text x="328" y="205">KITCHEN</text><circle cx="540" cy="88" r="8"/><text x="528" y="70" text-anchor="end">CUSTOMER</text></g>
+          <g id="rider" transform="translate(96 272)" visibility="hidden"><circle r="19" class="halo"/><circle r="10" class="rider-mark"/><text y="36" text-anchor="middle">RIDER</text></g>
+          <text x="25" y="32" class="north">↑ N</text>
+        </svg>
+        <div class="telemetry"><div><small>ORDER STATUS</small><strong id="status">—</strong></div><div><small>EST. DELIVERY</small><strong id="eta">—</strong></div></div>
+        <p class="map-caption">BENGALURU / SCHEMATIC MAP. PINS UPDATE FROM THE ORDER’S SSE STREAM.</p>
+      </section>
+      <section class="controls" aria-labelledby="controls-title">
+        <div class="panel-head"><h2 id="controls-title">OPERATE THE ORDER</h2><span>01 → 04</span></div>
+        <ol>
+          <li><div><small>RESTAURANT / 01</small><strong>Food is ready</strong></div><button id="ready" disabled>Mark ready</button></li>
+          <li><div><small>RIDER / 02</small><strong>Claim the offer</strong></div><button id="offer" disabled>Accept</button></li>
+          <li><div><small>RIDER / 03</small><strong>Collect the bag</strong></div><button id="pickup" disabled>Pick up</button></li>
+          <li><div><small>RIDER / 04</small><strong>Hand it over</strong></div><button id="deliver" disabled>Deliver</button></li>
+        </ol>
+        <div class="support"><button id="ask" disabled>Ask support: where’s my order?</button><p id="answer" role="status"></p></div>
+      </section>
+    </div>
+    <section class="events" aria-labelledby="event-title">
+      <h2 id="event-title">EVENT TAPE</h2><ol id="events" aria-live="polite"></ol>
+    </section>
+  </main>
+  <footer><span>TOMATO LIVE / ONE CITY. EVERY SECOND.</span><span>SIMULATED RIDER · REAL API</span></footer>
+</body>
+</html>

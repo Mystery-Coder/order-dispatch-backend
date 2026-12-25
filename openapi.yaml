@@ -135,6 +135,20 @@ paths:
       responses:
         '200': {description: 'Actor arrays grouped as riders, restaurants and customers'}
         default: {$ref: '#/components/responses/Error'}
+  /api/demo/actors:
+    post:
+      summary: Start an isolated demo session (requires DEMO_ENABLED)
+      security: []
+      responses:
+        '201': {description: 'Sandbox restaurant, rider and customer actors'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/demo/orders/{id}/pay:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Mock-pay a sandbox customer's own order
+      responses:
+        '204': {description: Recorded}
+        default: {$ref: '#/components/responses/Error'}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}

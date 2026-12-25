@@ -234,11 +234,14 @@ func (a *app) processJob(ctx context.Context, j job) error {
 	radius := a.radius
 	if a.surge {
 		var density float64
-		err = tx.QueryRow(ctx, `WITH center AS (SELECT pickup FROM actors WHERE id=$1)
+		err = tx.QueryRow(ctx, `WITH center AS (SELECT pickup,demo_session FROM actors WHERE id=$1)
 			SELECT (SELECT count(*) FROM orders o JOIN actors p ON p.id=o.restaurant_id,center
-			    WHERE o.status='READY' AND o.rider_id IS NULL AND ST_DWithin(p.pickup,center.pickup,$2))
+			    WHERE o.status='READY' AND o.rider_id IS NULL AND ST_DWithin(p.pickup,center.pickup,$2)
+			    AND p.demo_session IS NOT DISTINCT FROM center.demo_session)
 			/ greatest(1.0,(SELECT coalesce(sum(r.capacity-r.active-r.reserved),0) FROM locations l
-			    JOIN riders r ON r.id=l.rider_id,center WHERE l.seen_at>clock_timestamp()-interval '60 seconds'
+			    JOIN riders r ON r.id=l.rider_id JOIN actors rider_actor ON rider_actor.id=r.id,center
+			    WHERE l.seen_at>clock_timestamp()-interval '60 seconds'
+			    AND rider_actor.demo_session IS NOT DISTINCT FROM center.demo_session
 			    AND ST_DWithin(l.point,center.pickup,$2)))::float8`, o.Restaurant, a.radius).Scan(&density)
 		if err != nil {
 			return err
@@ -252,6 +255,7 @@ func (a *app) processJob(ctx context.Context, j job) error {
 	err = tx.QueryRow(ctx, `WITH candidate AS (
 		SELECT r.id FROM orders o JOIN actors a ON a.id=o.restaurant_id
 		JOIN locations l ON ST_DWithin(l.point,a.pickup,$2) JOIN riders r ON r.id=l.rider_id
+		JOIN actors rider_actor ON rider_actor.id=r.id AND rider_actor.demo_session IS NOT DISTINCT FROM a.demo_session
 		WHERE o.id=$1 AND l.seen_at>clock_timestamp()-interval '60 seconds' AND r.active+r.reserved<r.capacity
 		AND (NOT $3::bool OR (r.active+r.reserved<2 AND (r.active+r.reserved=0 OR
 		    r.active=1 AND r.reserved=0 AND EXISTS(SELECT 1 FROM batch_plan(r.id,o.id)))))

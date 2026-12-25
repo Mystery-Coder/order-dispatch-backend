@@ -71,3 +71,11 @@ go run ./cmd/simulator -evaluation
 The simulator defaults to 200 orders over 80 seconds and 100 moving riders. Evaluation mode submits 300 orders over two minutes. Use `-window 30s` for a higher submission rate. Some riders let offers expire intentionally. It reports backlog, duplicate assignments, maximum rider load, p95 offer and acceptance latency, and received SSE events. The simulator uses `PAYMENT_WEBHOOK_SECRET` from `.env` or the environment; use the same secret as the instance under test.
 
 Integration tests create and drop their own schemas. The test database role must be able to create schemas and use PostGIS.
+
+## Interactive demo and GitHub Pages
+
+Set `DEMO_ENABLED=true` on a demo deployment and run `go run . migrate` before starting it. Locally, open `http://localhost:8080/demo/`; the API address fills in automatically. The page provisions sandbox actors, creates and mock-pays an order, and then lets you mark it ready, accept the offer, simulate rider movement, and watch authenticated tracking and support.
+
+To serve the static version, set GitHub Pages to deploy from branch `main` and folder `/docs`. Host the Go service separately on an HTTPS host with a continuously running worker. Set `DEMO_ORIGIN=https://<owner>.github.io` on that service (the origin has no project path). Paste the Go service’s HTTPS address into the page or link to the page with `?api=https%3A%2F%2Fyour-api.example`. Keep Neon, OpenRouter, and webhook credentials on the Go host.
+
+Demo sessions are opt-in, rate-limited, and isolated from regular riders and orders. The mock payment route requires a sandbox customer token for its own order. Use a separate Neon branch for public demos if you want to keep fixture records out of your main database.

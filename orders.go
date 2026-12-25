@@ -93,7 +93,10 @@ func (a *app) createOrder(w http.ResponseWriter, r *http.Request, who identity) 
 	}
 	defer tx.Rollback(ctx)
 	o, err := scanOrder(tx.QueryRow(ctx, `INSERT INTO orders(customer_id,restaurant_id,destination,total,idem_key,fingerprint)
-		SELECT $1,id,ST_MakePoint($3,$4)::geography,$5,$6,$7 FROM actors WHERE id=$2 AND role='restaurant'
+		SELECT customer.id,restaurant.id,ST_MakePoint($3,$4)::geography,$5,$6,$7
+		FROM actors restaurant JOIN actors customer ON customer.id=$1
+		WHERE restaurant.id=$2 AND restaurant.role='restaurant'
+		AND restaurant.demo_session IS NOT DISTINCT FROM customer.demo_session
 		ON CONFLICT(customer_id,idem_key) DO NOTHING RETURNING `+orderFields,
 		who.id, input.Restaurant, input.Destination.Lng, input.Destination.Lat, total, key, fingerprint[:]))
 	status := 201

@@ -147,7 +147,7 @@ func (a *app) routes() http.Handler {
 		_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Tomato Live API</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"><div id="swagger"></div><script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script><script>SwaggerUIBundle({url:"/docs/openapi.yaml",dom_id:"#swagger"})</script><p><a href="/docs/openapi.yaml">OpenAPI specification</a></p>`)
 	})
 	m.HandleFunc("/api/", a.wrap("", "", func(http.ResponseWriter, *http.Request, identity) error { return notFound() }))
-	return m
+	return a.demoRoutes(m)
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {

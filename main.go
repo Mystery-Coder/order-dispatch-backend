@@ -19,7 +19,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-//go:embed migrations/*.sql openapi.yaml
+//go:embed migrations/*.sql openapi.yaml docs/*
 var assets embed.FS
 
 type app struct {
@@ -28,6 +28,8 @@ type app struct {
 	eval, batching, surge bool
 	radius                float64
 	modelKey, model       string
+	demo                  bool
+	demoOrigin            string
 }
 
 func main() {
@@ -79,6 +81,8 @@ func run(ctx context.Context, args []string) error {
 	a := &app{db: db, jwtKey: []byte(os.Getenv("JWT_SECRET")), webhookKey: []byte(os.Getenv("PAYMENT_WEBHOOK_SECRET")),
 		eval: env("EVAL_ENABLED", "false") == "true", radius: radius, batching: os.Getenv("BATCHING_ENABLED") == "true",
 		surge: os.Getenv("SURGE_ENABLED") == "true", modelKey: os.Getenv("OPENROUTER_API_KEY"), model: env("OPENROUTER_MODEL", "openai/gpt-4.1-mini")}
+	a.demo = os.Getenv("DEMO_ENABLED") == "true"
+	a.demoOrigin = os.Getenv("DEMO_ORIGIN")
 	if len(a.jwtKey) < 32 {
 		return errors.New("JWT_SECRET must be at least 32 bytes")
 	}
