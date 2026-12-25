@@ -113,6 +113,16 @@ func (a *app) acceptOffer(ctx context.Context, rider, id string) (order, error) 
 	if state != "OPEN" || !actionable || o.Status != "READY" || o.Rider != nil || reserved == 0 {
 		return order{}, conflict("offer_unavailable", "Offer expired or is no longer available")
 	}
+	if a.batching && active > 0 {
+		var feasible bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM batch_plan($1,$2))`, rider, orderID).Scan(&feasible)
+		if err != nil {
+			return order{}, err
+		}
+		if !feasible {
+			return order{}, conflict("route_unavailable", "This order no longer fits the rider's route")
+		}
+	}
 	tag, err := tx.Exec(ctx, `UPDATE offers SET state='ACCEPTED' WHERE id=$1 AND expires_at>clock_timestamp()`, id)
 	if err != nil {
 		return order{}, err
@@ -222,17 +232,36 @@ func (a *app) processJob(ctx context.Context, j job) error {
 		return finishJob(ctx, tx, o.ID, time.Now())
 	}
 	radius := a.radius
+	if a.surge {
+		var density float64
+		err = tx.QueryRow(ctx, `WITH center AS (SELECT pickup FROM actors WHERE id=$1)
+			SELECT (SELECT count(*) FROM orders o JOIN actors p ON p.id=o.restaurant_id,center
+			    WHERE o.status='READY' AND o.rider_id IS NULL AND ST_DWithin(p.pickup,center.pickup,$2))
+			/ greatest(1.0,(SELECT coalesce(sum(r.capacity-r.active-r.reserved),0) FROM locations l
+			    JOIN riders r ON r.id=l.rider_id,center WHERE l.seen_at>clock_timestamp()-interval '60 seconds'
+			    AND ST_DWithin(l.point,center.pickup,$2)))::float8`, o.Restaurant, a.radius).Scan(&density)
+		if err != nil {
+			return err
+		}
+		if density > 2 {
+			radius *= 2
+		} else if density > 1 {
+			radius *= 1.5
+		}
+	}
 	err = tx.QueryRow(ctx, `WITH candidate AS (
 		SELECT r.id FROM orders o JOIN actors a ON a.id=o.restaurant_id
 		JOIN locations l ON ST_DWithin(l.point,a.pickup,$2) JOIN riders r ON r.id=l.rider_id
 		WHERE o.id=$1 AND l.seen_at>clock_timestamp()-interval '60 seconds' AND r.active+r.reserved<r.capacity
+		AND (NOT $3::bool OR (r.active+r.reserved<2 AND (r.active+r.reserved=0 OR
+		    r.active=1 AND r.reserved=0 AND EXISTS(SELECT 1 FROM batch_plan(r.id,o.id)))))
 		AND NOT EXISTS(SELECT 1 FROM offers f WHERE f.order_id=o.id AND f.rider_id=r.id AND f.round=o.round)
 		ORDER BY ST_Distance(l.point,a.pickup),r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED
 	), reserved AS (
 		UPDATE riders r SET reserved=r.reserved+1 FROM candidate WHERE r.id=candidate.id RETURNING r.id
 	) INSERT INTO offers(order_id,rider_id,round,expires_at)
 	SELECT o.id,r.id,o.round,clock_timestamp()+interval '30 seconds' FROM orders o,reserved r WHERE o.id=$1 RETURNING expires_at`,
-		o.ID, radius).Scan(&expires)
+		o.ID, radius, a.batching).Scan(&expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Do not immediately retry the most recent rider; give other riders time to come online.
 		var reset bool

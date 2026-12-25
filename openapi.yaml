@@ -1,0 +1,186 @@
+openapi: 3.0.3
+info:
+  title: Tomato Live
+  version: 1.0.0
+security: [{bearer: []}]
+paths:
+  /api/orders:
+    post:
+      summary: Create an order (customer)
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateOrder'}
+            example: {restaurant_id: 'b8bc8104-54ac-4eb5-a53b-461d46f7d3e1', destination: {lat: 12.98, lng: 77.60}, items: [{sku: pizza, quantity: 1}]}
+      responses:
+        '201': {$ref: '#/components/responses/Order'}
+        '200': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/orders/{id}:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Get an order
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/orders/{id}/status:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Change order status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {$ref: '#/components/schemas/Status'}
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/orders/{id}/track:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Track an owned order (SSE)
+      parameters:
+        - {name: Last-Event-ID, in: header, schema: {type: integer}}
+      responses:
+        '200':
+          description: snapshot, status, tracking and heartbeat events
+          content: {text/event-stream: {schema: {type: string}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/riders/{id}/location:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    post:
+      summary: Update rider position
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/Point'}}}
+      responses:
+        '204': {description: Recorded}
+        default: {$ref: '#/components/responses/Error'}
+  /api/riders/{id}/offers:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: List this rider's actionable offers
+      responses:
+        '200':
+          description: Active offers
+          content:
+            application/json:
+              example: {offers: [{offer_id: '6f816d0c-fc7e-45fa-b265-2f93b79fe5a7', order_id: 'b8bc8104-54ac-4eb5-a53b-461d46f7d3e1'}]}
+        default: {$ref: '#/components/responses/Error'}
+  /api/riders/{id}/offers/{offerId}/accept:
+    parameters:
+      - {$ref: '#/components/parameters/ID'}
+      - {name: offerId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Accept an unexpired offer
+      responses:
+        '200': {$ref: '#/components/responses/Order'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/payments/webhook:
+    post:
+      summary: Record a signed payment
+      security: []
+      parameters:
+        - {name: X-Signature, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {id: evt_123, type: payment.succeeded, data: {order_id: 'b8bc8104-54ac-4eb5-a53b-461d46f7d3e1', amount: 899}}
+      responses:
+        '200': {description: Payment recorded}
+        '401': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/support/ask:
+    post:
+      summary: Ask about an owned order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string, maxLength: 2000}
+                order_id: {type: string, format: uuid}
+      responses:
+        '200': {description: 'Answer and canonical order status, ETA and delay classification'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/ops/orders/{id}/delay:
+    parameters: [{$ref: '#/components/parameters/ID'}]
+    get:
+      summary: Inspect delay classification (admin)
+      responses:
+        '200': {description: 'Delay code, evidence and classification time'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/eval/actors:
+    post:
+      summary: Provision evaluation actors (requires EVAL_ENABLED)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {riders: 100, restaurants: 1, customers: 1, near: {lat: 12.97, lng: 77.59}, rider_capacity: 2}
+      responses:
+        '200': {description: 'Actor arrays grouped as riders, restaurants and customers'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Order:
+      description: Order
+      content: {application/json: {schema: {$ref: '#/components/schemas/Order'}}}
+    Error:
+      description: JSON error response
+      content:
+        application/json:
+          example: {error: {code: illegal_transition, message: Order cannot move to that status}}
+  schemas:
+    Point:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: {type: number, minimum: -90, maximum: 90}
+        lng: {type: number, minimum: -180, maximum: 180}
+    CreateOrder:
+      type: object
+      required: [restaurant_id, destination, items]
+      properties:
+        restaurant_id: {type: string, format: uuid}
+        destination: {$ref: '#/components/schemas/Point'}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 40
+          items:
+            type: object
+            required: [sku, quantity]
+            properties:
+              sku: {type: string, enum: [pizza, burger, salad, fries]}
+              quantity: {type: integer, minimum: 1, maximum: 100}
+    Status:
+      type: string
+      enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED]
+    Order:
+      type: object
+      required: [id, status, total]
+      properties:
+        id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/Status'}
+        total: {type: integer, format: int64, description: Amount in minor currency units}
+        rider_id: {type: string, format: uuid, nullable: true}
+        paid: {type: boolean}

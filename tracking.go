@@ -34,13 +34,16 @@ func (a *app) tracking(ctx context.Context, id string) (tracking, error) {
 		o.status,o.total,o.paid,o.revision,o.created_at,o.updated_at,
 		coalesce(ST_Y(l.point::geometry),0),coalesce(ST_X(l.point::geometry),0),l.seen_at,
 		CASE WHEN o.status NOT IN ('READY','PICKED_UP') THEN NULL
-		     ELSE CASE WHEN o.status='READY' THEN
+		     ELSE coalesce(route.meters, CASE WHEN o.status='READY' THEN
 		       ST_Distance(l.point,p.pickup)+ST_Distance(p.pickup,o.destination)
-		       ELSE ST_Distance(l.point,o.destination) END END
+		       ELSE ST_Distance(l.point,o.destination) END) END
 		FROM orders o JOIN actors p ON p.id=o.restaurant_id LEFT JOIN locations l ON l.rider_id=o.rider_id
-		WHERE o.id=$1`
+		LEFT JOIN LATERAL (
+		    SELECT plan.second_m AS meters FROM batch_plan(o.rider_id,o.id) plan
+		    WHERE $2::bool AND o.status IN ('READY','PICKED_UP')
+		) route ON true WHERE o.id=$1`
 	o := &t.Order
-	err := a.db.QueryRow(ctx, sql, id).Scan(&o.ID, &o.Customer, &o.Restaurant, &o.Rider, &o.Status,
+	err := a.db.QueryRow(ctx, sql, id, a.batching).Scan(&o.ID, &o.Customer, &o.Restaurant, &o.Rider, &o.Status,
 		&o.Total, &o.Paid, &o.Revision, &o.Created, &o.Updated, &f.Lat, &f.Lng, &seen, &meters)
 	if err != nil {
 		return t, err
@@ -89,6 +92,15 @@ func (a *app) track(w http.ResponseWriter, r *http.Request, who identity) error 
 	if current.Order.Customer != who.id {
 		return forbidden()
 	}
+	lease, err := a.openStream(ctx, who.id)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		release, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_, _ = a.db.Exec(release, `DELETE FROM stream_leases WHERE id=$1`, lease)
+	}()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -111,7 +123,8 @@ func (a *app) track(w http.ResponseWriter, r *http.Request, who identity) error 
 		case <-ctx.Done():
 			return nil
 		case <-heartbeat.C:
-			if writeEvent(w, controller, "heartbeat", revision, map[string]bool{"ok": true}) != nil {
+			tag, err := a.db.Exec(ctx, `UPDATE stream_leases SET expires_at=clock_timestamp()+interval '45 seconds' WHERE id=$1`, lease)
+			if err != nil || tag.RowsAffected() != 1 || writeEvent(w, controller, "heartbeat", revision, map[string]bool{"ok": true}) != nil {
 				return nil
 			}
 		case <-tick.C:

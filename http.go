@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -65,6 +66,13 @@ func (a *app) wrap(role, bucket string, handler endpoint) http.HandlerFunc {
 			if err == nil && role != "*" && role != who.role {
 				err = forbidden()
 			}
+		}
+		if err == nil && bucket != "" {
+			subject := who.id
+			if subject == "" {
+				subject, _, _ = net.SplitHostPort(r.RemoteAddr)
+			}
+			err = a.allow(r.Context(), bucket, subject)
 		}
 		if err == nil {
 			err = handler(w, r, who)
@@ -128,6 +136,15 @@ func (a *app) routes() http.Handler {
 			return
 		}
 		respond(w, 200, map[string]string{"status": "ok"})
+	})
+	m.HandleFunc("GET /docs/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
+		spec, _ := assets.ReadFile("openapi.yaml")
+		w.Header().Set("Content-Type", "application/yaml")
+		_, _ = w.Write(spec)
+	})
+	m.HandleFunc("GET /docs", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, `<!doctype html><meta charset="utf-8"><title>Tomato Live API</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css"><div id="swagger"></div><script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script><script>SwaggerUIBundle({url:"/docs/openapi.yaml",dom_id:"#swagger"})</script><p><a href="/docs/openapi.yaml">OpenAPI specification</a></p>`)
 	})
 	m.HandleFunc("/api/", a.wrap("", "", func(http.ResponseWriter, *http.Request, identity) error { return notFound() }))
 	return m

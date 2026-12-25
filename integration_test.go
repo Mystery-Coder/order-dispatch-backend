@@ -131,6 +131,8 @@ func TestWebhookSignature(t *testing.T) {
 
 func TestAPILifecycle(t *testing.T) {
 	a := testApp(t)
+	a.batching = true
+	a.surge = true
 	h := a.routes()
 	fixture := post(t, h, "/api/eval/actors", "", map[string]any{
 		"riders": 1, "restaurants": 1, "customers": 2, "near": map[string]float64{"lat": 12.97, "lng": 77.59}, "rider_capacity": 2,
