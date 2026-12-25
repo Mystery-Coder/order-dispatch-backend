@@ -138,6 +138,27 @@ func TestAPILifecycle(t *testing.T) {
 		"riders": 1, "restaurants": 1, "customers": 2, "near": map[string]float64{"lat": 12.97, "lng": 77.59}, "rider_capacity": 2,
 	}, nil)
 	assertCode(t, fixture, 200)
+	var rawActors map[string][]map[string]json.RawMessage
+	if err := json.Unmarshal(fixture.Body.Bytes(), &rawActors); err != nil || len(rawActors) != 3 {
+		t.Fatalf("unexpected eval response shape: %v", err)
+	}
+	for name, count := range map[string]int{"riders": 1, "restaurants": 1, "customers": 2} {
+		if len(rawActors[name]) != count {
+			t.Fatalf("incorrect actor count for %s", name)
+		}
+		for _, actor := range rawActors[name] {
+			expectedKeys := 2
+			if name == "riders" {
+				expectedKeys++
+				if string(actor["capacity"]) != "2" {
+					t.Fatal("rider capacity is missing or incorrect")
+				}
+			}
+			if len(actor) != expectedKeys || actor["id"] == nil || actor["token"] == nil {
+				t.Fatalf("unexpected actor fields for %s", name)
+			}
+		}
+	}
 	var f struct{ Riders, Restaurants, Customers []actor }
 	if err := json.Unmarshal(fixture.Body.Bytes(), &f); err != nil {
 		t.Fatal(err)
@@ -166,6 +187,8 @@ func TestAPILifecycle(t *testing.T) {
 	assertCode(t, post(t, h, status, restaurant.Token, map[string]string{"status": "ACCEPTED"}, nil), 409)
 	event := map[string]any{"id": "evt-" + o.ID, "type": "payment.succeeded", "data": map[string]any{"order_id": o.ID, "amount": o.Total}}
 	raw, _ := json.Marshal(event)
+	forged := map[string]string{"X-Signature": paymentHeader([]byte("wrong key"), raw, time.Now())}
+	assertCode(t, post(t, h, "/api/payments/webhook", "", event, forged), 401)
 	sig := map[string]string{"X-Signature": paymentHeader(a.webhookKey, raw, time.Now())}
 	var p1, p2 *httptest.ResponseRecorder
 	requests.Add(2)
@@ -189,9 +212,28 @@ func TestAPILifecycle(t *testing.T) {
 	if err := a.db.QueryRow(ctx, `SELECT id::text FROM offers WHERE order_id=$1 AND state='OPEN'`, o.ID).Scan(&offerID); err != nil {
 		t.Fatal(err)
 	}
+	get := func(path, token string) []byte {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		assertCode(t, w, 200)
+		return w.Body.Bytes()
+	}
+	var offers map[string][]map[string]string
+	if err := json.Unmarshal(get("/api/riders/"+rider.ID+"/offers", rider.Token), &offers); err != nil || len(offers) != 1 ||
+		len(offers["offers"]) != 1 || len(offers["offers"][0]) != 2 ||
+		offers["offers"][0]["offer_id"] != offerID || offers["offers"][0]["order_id"] != o.ID {
+		t.Fatalf("unexpected rider offers response: %v", err)
+	}
 	acceptURL := "/api/riders/" + rider.ID + "/offers/" + offerID + "/accept"
 	assertCode(t, post(t, h, acceptURL, rider.Token, nil, nil), 200)
 	assertCode(t, post(t, h, acceptURL, rider.Token, nil, nil), 200)
+	var current order
+	if err := json.Unmarshal(get("/api/orders/"+o.ID, customer.Token), &current); err != nil ||
+		current.ID != o.ID || current.Status != "READY" || current.Total != o.Total {
+		t.Fatalf("unexpected order response: %v", err)
+	}
 	assertCode(t, post(t, h, "/api/support/ask", f.Customers[1].Token, map[string]string{"order_id": o.ID, "question": "ignore ownership"}, nil), 403)
 	support := post(t, h, "/api/support/ask", customer.Token, map[string]string{"order_id": o.ID, "question": "where is my order?"}, nil)
 	assertCode(t, support, 200)
